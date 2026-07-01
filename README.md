@@ -1,4 +1,6 @@
-# Terraform Module Template
+# tf-atom-cloudfront-response-headers-policy-aws
+
+> Terraform atom module that manages an AWS CloudFront **response headers policy** — CORS, managed security headers (HSTS, X-Content-Type-Options, X-Frame-Options, Referrer-Policy), and custom response headers — named consistently via the `tf-label` context.
 
 <!-- Badges: Update REPO_OWNER/REPO_NAME after creating from template -->
 [![CI](https://github.com/PlatformStackPulse/terraform-atom-molecule-module-template/actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
@@ -9,22 +11,21 @@
 ![Terraform](https://img.shields.io/badge/terraform-%3E%3D1.6.0-blue?logo=terraform)
 ![License](https://img.shields.io/github/license/PlatformStackPulse/terraform-atom-molecule-module-template)
 
-A production-ready template for creating Terraform modules following the **one module per repository** best practice, with built-in CI/CD, security scanning, testing, documentation generation, and publishing to public registries.
+This atom provisions a single `aws_cloudfront_response_headers_policy`. Attach the resulting policy ID to a CloudFront distribution's default (or ordered) cache behavior to standardize the response headers CloudFront returns to viewers.
 
 ## Features
 
-- **One Module Per Repo** — Module lives at the root; no nested `modules/` directory
-- **Registry Publishing** — Auto-publish to Terraform Registry, Artifactory, or GitLab on release
-- **Native Terraform Testing** — `terraform test` with mock providers (no external tools)
-- **Security Scanning** — Trivy IaC scanning for HIGH/CRITICAL vulnerabilities
-- **Linting** — TFLint with AWS ruleset (preset "all")
-- **Auto Documentation** — terraform-docs generates README sections on every commit
-- **GitHub Actions CI/CD** — Workflows for the full module lifecycle
-- **Auto Release** — CI passes on main → auto-tag → GitHub Release created
-- **Pre-Commit Hooks** — Format, validate, lint, docs, and security on every commit
-- **Conventional Commits** — Enforced commit message format
-- **Semantic Versioning** — Automated version management and releases
-- **DevContainer** — VS Code remote development ready
+- **CloudFront response headers policy** — manages one `aws_cloudfront_response_headers_policy`, named from the `tf-label` ID (`namespace-stage-name`).
+- **Managed security headers** — optional `security_headers_config` block with Strict-Transport-Security (HSTS), X-Content-Type-Options, X-Frame-Options, and Referrer-Policy (toggle via `enable_security_headers`).
+- **CORS handling** — optional `cors_config` block (allowed origins/methods/headers, exposed headers, credentials, max-age) driven by the `cors_config` object; omitted entirely when `null`.
+- **Custom response headers** — arbitrary `custom_headers_config` items (header/value/override) via the `custom_headers` list.
+- **`enabled` toggle** — set `enabled = false` to create no resources (count-based); all outputs return `null`.
+- **Registry Publishing** — auto-publish to Terraform Registry, Artifactory, or GitLab on release.
+- **Native Terraform Testing** — `terraform test` with mock providers (no external tools).
+- **Security Scanning** — Trivy IaC scanning for HIGH/CRITICAL vulnerabilities.
+- **Linting** — TFLint with AWS ruleset (preset "all").
+- **Auto Documentation** — terraform-docs regenerates the doc block on every commit.
+- **GitHub Actions CI/CD**, **Auto Release**, **Pre-Commit Hooks**, **Conventional Commits**, and **Semantic Versioning**.
 
 ## CI Pipeline
 
@@ -77,39 +78,53 @@ See [TEMPLATE_GUIDE.md](TEMPLATE_GUIDE.md) for detailed instructions.
 
 ## Usage
 
-### From GitHub
-
 ```hcl
-module "this" {
-  source = "github.com/PlatformStackPulse/terraform-aws-my-module?ref=v1.0.0"
+module "response_headers_policy" {
+  source = "git::https://github.com/PlatformStackPulse/tf-atom-cloudfront-response-headers-policy-aws.git?ref=v1.0.0"
 
-  name        = "my-resource"
-  environment = "dev"
-  namespace   = "myorg"
+  # tf-label context (drives the policy name: eg-prod-web)
+  namespace = "eg"
+  stage     = "prod"
+  name      = "web"
+
+  comment = "Security + CORS headers for the web distribution"
+
+  # Managed security headers (HSTS, X-Content-Type-Options, X-Frame-Options, Referrer-Policy)
+  enable_security_headers = true
+  hsts_max_age_sec        = 63072000
+  hsts_include_subdomains = true
+  hsts_preload            = true
+  frame_option            = "DENY"
+  referrer_policy         = "strict-origin-when-cross-origin"
+
+  # CORS (omit the whole block by leaving cors_config = null)
+  cors_config = {
+    access_control_allow_credentials = false
+    access_control_allow_headers     = ["*"]
+    access_control_allow_methods     = ["GET", "HEAD", "OPTIONS"]
+    access_control_allow_origins     = ["https://app.example.com"]
+    access_control_expose_headers    = ["X-Request-Id"]
+    access_control_max_age_sec       = 600
+    origin_override                  = true
+  }
+
+  # Arbitrary custom response headers
+  custom_headers = [
+    {
+      header   = "X-Powered-By"
+      value    = "PlatformStackPulse"
+      override = true
+    }
+  ]
 
   tags = {
     Project = "example"
     Owner   = "platform-engineering"
   }
 }
-```
 
-### From Terraform Registry
-
-```hcl
-module "this" {
-  source  = "PlatformStackPulse/my-module/aws"
-  version = "~> 1.0"
-
-  name        = "my-resource"
-  environment = "dev"
-  namespace   = "myorg"
-
-  tags = {
-    Project = "example"
-    Owner   = "platform-engineering"
-  }
-}
+# Reference the policy from a CloudFront distribution behavior:
+#   response_headers_policy_id = module.response_headers_policy.id
 ```
 
 ## Module Structure
@@ -272,7 +287,9 @@ Installed via `make hooks`. Runs on every commit:
 
 ### Providers
 
-No providers.
+| Name | Version |
+|------|---------|
+| <a name="provider_aws"></a> [aws](#provider\_aws) | >= 5.0.0 |
 
 ### Modules
 
@@ -282,13 +299,24 @@ No providers.
 
 ### Resources
 
-No resources.
+| Name | Type |
+|------|------|
+| [aws_cloudfront_response_headers_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_response_headers_policy) | resource |
 
 ### Inputs
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
 | <a name="input_attributes"></a> [attributes](#input\_attributes) | ID element. Additional attributes (e.g. `workers` or `cluster`) to add to `id`,<br/>in the order they appear in the list. New attributes are appended to the<br/>end of the list. The elements of the list are joined by the `delimiter`<br/>and treated as a single ID element. | `list(string)` | `[]` | no |
+| <a name="input_comment"></a> [comment](#input\_comment) | Comment describing the response headers policy. | `string` | `null` | no |
+| <a name="input_cors_config"></a> [cors\_config](#input\_cors\_config) | CORS configuration for the response headers policy. Set to null to omit CORS handling. | <pre>object({<br/>    access_control_allow_credentials = bool<br/>    access_control_allow_headers     = list(string)<br/>    access_control_allow_methods     = list(string)<br/>    access_control_allow_origins     = list(string)<br/>    access_control_expose_headers    = optional(list(string), [])<br/>    access_control_max_age_sec       = optional(number, 600)<br/>    origin_override                  = optional(bool, true)<br/>  })</pre> | `null` | no |
+| <a name="input_custom_headers"></a> [custom\_headers](#input\_custom\_headers) | Custom response headers to add to the policy. | <pre>list(object({<br/>    header   = string<br/>    value    = string<br/>    override = optional(bool, true)<br/>  }))</pre> | `[]` | no |
+| <a name="input_enable_security_headers"></a> [enable\_security\_headers](#input\_enable\_security\_headers) | Whether to attach the managed security\_headers\_config block (HSTS, X-Content-Type-Options, frame options, referrer policy). | `bool` | `true` | no |
+| <a name="input_frame_option"></a> [frame\_option](#input\_frame\_option) | X-Frame-Options value (DENY or SAMEORIGIN). | `string` | `"DENY"` | no |
+| <a name="input_hsts_include_subdomains"></a> [hsts\_include\_subdomains](#input\_hsts\_include\_subdomains) | Whether the HSTS includeSubDomains directive is set. | `bool` | `true` | no |
+| <a name="input_hsts_max_age_sec"></a> [hsts\_max\_age\_sec](#input\_hsts\_max\_age\_sec) | Strict-Transport-Security max-age in seconds. | `number` | `31536000` | no |
+| <a name="input_hsts_preload"></a> [hsts\_preload](#input\_hsts\_preload) | Whether the HSTS preload directive is set. | `bool` | `true` | no |
+| <a name="input_referrer_policy"></a> [referrer\_policy](#input\_referrer\_policy) | Referrer-Policy header value. | `string` | `"strict-origin-when-cross-origin"` | no |
 | <a name="input_context"></a> [context](#input\_context) | Single object for setting entire context at once.<br/>See description of individual variables for details.<br/>Leave string and numeric variables as `null` to use default value.<br/>Individual variable settings (non-null) override settings in context object,<br/>except for attributes and tags, which are merged. | <pre>object({<br/>    enabled             = optional(bool, true)<br/>    namespace           = optional(string, null)<br/>    tenant              = optional(string, null)<br/>    environment         = optional(string, null)<br/>    stage               = optional(string, null)<br/>    name                = optional(string, null)<br/>    delimiter           = optional(string, null)<br/>    attributes          = optional(list(string), [])<br/>    tags                = optional(map(string), {})<br/>    label_order         = optional(list(string), null)<br/>    regex_replace_chars = optional(string, null)<br/>    id_length_limit     = optional(number, null)<br/>    label_key_case      = optional(string, null)<br/>    label_value_case    = optional(string, null)<br/>    labels_as_tags      = optional(set(string), null)<br/>    descriptor_formats = optional(map(object({<br/>      format = string<br/>      labels = list(string)<br/>    })), {})<br/>  })</pre> | `{}` | no |
 | <a name="input_delimiter"></a> [delimiter](#input\_delimiter) | Delimiter to be used between ID elements.<br/>Defaults to `-` (hyphen). Set to `""` to use no delimiter at all. | `string` | `null` | no |
 | <a name="input_descriptor_formats"></a> [descriptor\_formats](#input\_descriptor\_formats) | Describe additional descriptors to be output in the `descriptors` output map.<br/>Map of maps. Keys are names of descriptors. Values are maps of the form<br/>`{<br/>   format = string<br/>   labels = list(string)<br/>}`<br/>`format` is a Terraform format string to be passed to the `format()` function.<br/>`labels` is a list of labels, in order, to pass to `format()` function.<br/>Label values will be normalized before being passed to `format()` so they will be<br/>identical to how they appear in `id`.<br/>Default is `{}` (`descriptors` output will be empty). | <pre>map(object({<br/>    format = string<br/>    labels = list(string)<br/>  }))</pre> | `{}` | no |
@@ -311,7 +339,30 @@ No resources.
 | Name | Description |
 |------|-------------|
 | <a name="output_enabled"></a> [enabled](#output\_enabled) | Whether the module is enabled. |
+| <a name="output_etag"></a> [etag](#output\_etag) | Current version (ETag) of the response headers policy. |
+| <a name="output_id"></a> [id](#output\_id) | ID of the response headers policy. |
+| <a name="output_name"></a> [name](#output\_name) | Name of the response headers policy (the tf-label ID). |
 <!-- END_TF_DOCS -->
+
+## Tests
+
+Native `terraform test` runs with a **mock AWS provider** — no AWS credentials or real resources required.
+
+```bash
+# Unit tests (mock provider, plan-only)
+terraform init -backend=false
+terraform test -test-directory=tests/unit
+# or
+make test-unit
+```
+
+The unit suite (`tests/unit/main_test.tftest.hcl`) asserts on plan-known values:
+
+- `creates_when_enabled` — `enabled` output is `true`, the policy `name` equals the `tf-label` ID (`eg-test-thing`), and exactly one policy is planned.
+- `forwards_inputs` — `comment`, `frame_option`, and `cors_config` max-age are forwarded into the resource blocks.
+- `disabled_creates_nothing` — with `enabled = false`, zero policies are planned and the `id` output is `null`.
+
+Integration tests (`tests/integration/`) exercise a real AWS provider and require credentials; run via `make test-integration`.
 
 ## Learning Materials
 

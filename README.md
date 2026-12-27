@@ -82,7 +82,7 @@ See [TEMPLATE_GUIDE.md](TEMPLATE_GUIDE.md) for detailed instructions.
 
 ```hcl
 module "response_headers_policy" {
-  source = "git::https://github.com/PlatformStackPulse/tf-atom-cloudfront-response-headers-policy-aws.git?ref=v1.0.0"
+  source = "git::https://github.com/PlatformStackPulse/tf-atom-cloudfront-response-headers-policy-aws.git?ref=v1.0.1"
 
   # tf-label context (drives the policy name: eg-prod-web)
   namespace = "eg"
